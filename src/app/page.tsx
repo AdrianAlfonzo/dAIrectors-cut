@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 
 export default function Home() {
   const [isWarping, setIsWarping] = useState(false);
   const [showInput, setShowInput] = useState(false);
   const [script, setScript] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysis, setAnalysis] = useState("");
 
   const startJourney = () => {
     setIsWarping(true);
@@ -21,37 +21,59 @@ export default function Home() {
   const analyzeScript = async () => {
     if (!script) return alert("Escribe algo primero, director...");
     setIsAnalyzing(true);
+    setAnalysis(""); // Limpiamos análisis previo
 
     try {
-      const genAI = new GoogleGenerativeAI(process.env.NEXT_PUBLIC_GEMINI_API_KEY!);
-      const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+      // Intentamos con la versión v1beta y el modelo flash-lite que es el más flexible
+      const API_KEY = process.env.NEXT_PUBLIC_GEMINI_API_KEY;
+      const URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${API_KEY}`;
 
-      // le damos "personalidad" y rol al agente (prompt engineering)
-      const prompt = `Actúa como un Asistente de Dirección y Script Doctor experto en análisis de guiones cinematográficos.
-      Analiza el siguiente fragmento de guión y proporciona:
-      1. El género predominante.
-      2. Tres sugerencias creativas para mejorar el tono cinematográfico y el impacto visual.
-      3. Una evaluación del tono.
-      
-      Guión: ${script}`;
+      const response = await fetch(URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ 
+            parts: [{ 
+              text: `Actúa como un Asistente de Dirección y Script Doctor experto. 
+              Analiza el siguiente fragmento de guion y proporciona:
+              1. El género predominante.
+              2. Tres sugerencias creativas para aumentar el impacto visual.
+              3. Una evaluación del tono.
+              
+              Guion: ${script}` 
+            }] 
+          }],
+        }),
+      });
 
-    } catch (error) {
-      console.error("Error con Gemini:", error);
-      alert("Hubo un error al conectar con el cerebro de la IA.");
+      const data = await response.json();
+
+      if (data.error) {
+        console.error("Error de la API:", data.error);
+        
+        // --- DIAGNÓSTICO AUTOMÁTICO ---
+        // Si falla, consultamos qué modelos hay disponibles para la llave
+        const diagRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${API_KEY}`);
+        const diagData = await diagRes.json();
+        console.log("MODELOS DISPONIBLES EN TU CUENTA:", diagData);
+        
+        throw new Error(`${data.error.message}. Revisa la consola para ver modelos disponibles.`);
+      }
+
+      const aiText = data.candidates[0].content.parts[0].text;
+      setAnalysis(aiText);
+
+    } catch (error: any) {
+      console.error("Detalle del error:", error);
+      alert(`Error: ${error.message}`);
     } finally {
       setIsAnalyzing(false);
     }
-
-    
-    // Simulacro de IA
-    setTimeout(() => {
-      setIsAnalyzing(false);
-      alert("Análisis completo: Tu escena tiene un tono cinematográfico alto. ¡Buen trabajo, director!");
-    }, 2000);
   };
 
   return (
     <main className="min-h-screen bg-black flex flex-col items-center justify-center text-white p-4 overflow-hidden relative">
+      
       <AnimatePresence>
         {!showInput && (
           <motion.div
@@ -103,42 +125,76 @@ export default function Home() {
         </div>
       )}
 
-      {/* SECCIÓN DEL INPUT */}
+      {/* SECCIÓN DEL INPUT Y RESULTADOS */}
       {showInput && (
-        <motion.div 
-          initial={{ opacity: 0, y: 50 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="w-full max-w-4xl p-1 bg-gradient-to-b from-gray-800 to-transparent rounded-2xl shadow-2xl"
-        >
-          <div className="bg-[#0a0a0a] rounded-xl p-8 shadow-inner relative overflow-hidden">
-            <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[url('https://grainy-gradients.vercel.app/noise.svg')]"></div>
-            
-            <textarea 
-              value={script}
-              onChange={(e) => setScript(e.target.value)}
-              placeholder="ESCENA 1 - INTERIOR - NOCHE..."
-              className="w-full h-80 bg-transparent text-gray-200 text-xl font-mono leading-relaxed placeholder-gray-700 outline-none resize-none relative z-10"
-            />
-            
-            <div className="flex justify-between items-center mt-4 relative z-10">
-              <button onClick={() => setShowInput(false)} className="text-gray-500 hover:text-white transition-colors text-sm font-mono uppercase tracking-widest">
-                ← Volver
-              </button>
+        <div className="w-full max-w-4xl flex flex-col items-center">
+          <motion.div 
+            initial={{ opacity: 0, y: 50 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="w-full p-1 bg-gradient-to-b from-gray-800 to-transparent rounded-2xl shadow-2xl"
+          >
+            <div className="bg-[#0a0a0a] rounded-xl p-8 shadow-inner relative overflow-hidden">
+              <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[url('https://grainy-gradients.vercel.app/noise.svg')]"></div>
+              
+              <textarea 
+                value={script}
+                onChange={(e) => setScript(e.target.value)}
+                placeholder="ESCENA 1 - INTERIOR - NOCHE..."
+                className="w-full h-80 bg-transparent text-gray-200 text-xl font-mono leading-relaxed placeholder-gray-700 outline-none resize-none relative z-10"
+              />
+              
+              <div className="flex justify-between items-center mt-4 relative z-10">
+                <button onClick={() => setShowInput(false)} className="text-gray-500 hover:text-white transition-colors text-sm font-mono uppercase tracking-widest">
+                  ← Volver
+                </button>
 
-              <button 
-                onClick={analyzeScript}
-                disabled={isAnalyzing}
-                className={`px-8 py-3 rounded-lg font-bold transition-all duration-300 ${
-                  isAnalyzing 
-                    ? 'bg-gray-800 text-gray-500 cursor-not-allowed' 
-                    : 'bg-white text-black hover:bg-blue-600 hover:text-white'
-                }`}
-              >
-                {isAnalyzing ? "Analizando..." : "Procesar con IA"}
-              </button>
+                <button 
+                  onClick={analyzeScript}
+                  disabled={isAnalyzing}
+                  className={`px-8 py-3 rounded-lg font-bold transition-all duration-300 ${
+                    isAnalyzing 
+                      ? 'bg-gray-800 text-gray-500 cursor-not-allowed' 
+                      : 'bg-white text-black hover:bg-blue-600 hover:text-white'
+                  }`}
+                >
+                  {isAnalyzing ? "Analizando..." : "Procesar con IA"}
+                </button>
+              </div>
             </div>
-          </div>
-        </motion.div>
+          </motion.div>
+
+          {/* PANEL DE RESULTADOS */}
+          <AnimatePresence>
+            {analysis && (
+              <motion.div 
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="mt-8 w-full group"
+              >
+                <div className="relative p-[1px] bg-gradient-to-r from-blue-500/50 to-purple-500/50 rounded-2xl overflow-hidden">
+                  <div className="bg-[#0c0c0c]/90 backdrop-blur-xl rounded-2xl p-8 relative">
+                    <div className="flex justify-between items-center mb-6">
+                      <h3 className="text-blue-400 font-mono text-xs uppercase tracking-[0.3em] flex items-center gap-3">
+                        <span className="relative flex h-2 w-2">
+                          <span className="animate-ping absolute h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
+                        </span>
+                        Script Doctor Analysis
+                      </h3>
+                      <button onClick={() => setAnalysis("")} className="text-gray-600 hover:text-white transition-colors text-xs font-mono uppercase">
+                        Cerrar [×]
+                      </button>
+                    </div>
+                    <div className="text-gray-300 font-mono text-sm leading-relaxed whitespace-pre-wrap">
+                      {analysis}
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       )}
     </main>
   );
