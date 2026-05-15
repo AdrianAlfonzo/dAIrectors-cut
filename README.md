@@ -50,7 +50,12 @@ The project reflects my interests in AI-native software experiences, cinematic s
 
 ## Screenshots
 
-> Screenshots coming soon.
+<img width="1918" height="905" alt="image" src="https://github.com/user-attachments/assets/377fb214-0b47-4065-96bd-9739cd26252c" />
+<img width="1153" height="888" alt="image" src="https://github.com/user-attachments/assets/3e640730-f4bf-4c23-a3e9-b5dc75c10977" />
+<img width="1168" height="890" alt="image" src="https://github.com/user-attachments/assets/5e6d0761-7a51-4369-a0a1-cf11ca2c6a96" />
+
+
+
 
 ---
 
